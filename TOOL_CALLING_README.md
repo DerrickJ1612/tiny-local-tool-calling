@@ -632,11 +632,76 @@ Key differences:
 - **Original**: Integrated into a complete API server with LLM inference
 - **Ollama**: Simple integration with local models via Ollama API
 
+## Performance Benchmarks
+
+### Precomputed vs On-the-Fly Embeddings
+
+The system supports **precomputed tool embeddings** for significant performance improvements:
+
+```
+================================================================================
+BENCHMARK: Precomputed vs On-the-Fly Tool Embeddings
+================================================================================
+Number of tools: 7
+Number of queries: 50
+================================================================================
+
+1️⃣  WITHOUT Precomputation (on-the-fly):
+--------------------------------------------------------------------------------
+⏱️  Total time: 32.2752s
+⏱️  Avg per query: 645.50ms
+
+2️⃣  WITH Precomputation (fast):
+--------------------------------------------------------------------------------
+⚙️  Precomputation time: 0.2585s
+⏱️  Total inference time: 3.6714s
+⏱️  Avg per query: 73.43ms
+
+================================================================================
+SUMMARY
+================================================================================
+Speedup: 8.79x faster
+Time saved per query: 572.08ms
+
+💡 Precomputation overhead amortized over 50 queries
+================================================================================
+```
+
+### How to Use Precomputed Embeddings
+
+```python
+from embedding_tool_selector import EmbeddingToolSelector
+
+# Initialize selector
+selector = EmbeddingToolSelector(similarity_threshold=0.45)
+
+# Precompute embeddings once (at startup)
+tool_descriptions = {
+    "get_weather": "Get the current weather for a specific location",
+    "calculate": "Perform mathematical calculations"
+}
+selector.precompute_tool_embeddings(tool_descriptions)
+
+# Fast inference - no tool_descriptions needed!
+selected_tool = selector.select_tool("What's 5 + 7?")
+```
+
+**Key Benefits:**
+- **8.79x faster** inference
+- **~73ms** per query (vs 645ms without precomputation)
+- **One-time cost**: 0.26s precomputation overhead
+- **Scales better**: Performance gain increases with number of tools
+
+Run the benchmark yourself:
+```bash
+python tools/benchmark_precompute.py
+```
+
 ## Future Enhancements
 
-1. **Argument Extraction**: Use LLM to extract tool arguments from query
+1. **Argument Extraction**: Use LLM to extract tool arguments from query ✅ (Implemented in `ollama_tool_calling.py`)
 2. **Multi-Tool Selection**: Support selecting multiple tools for complex queries
-3. **Caching**: Cache embeddings for tool descriptions
+3. **Caching**: Cache embeddings for tool descriptions ✅ (Implemented with `precompute_tool_embeddings()`)
 4. **Feedback Loop**: Learn from successful/failed selections
 5. **Context Awareness**: Consider conversation history in selection
 

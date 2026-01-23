@@ -25,12 +25,15 @@ class OllamaToolCalling:
         self.model_name = model_name
         self.tools = TOOLS
 
+        # Precompute tool embeddings for fast inference
+        tool_descriptions = {name: tool["description"] for name, tool in self.tools.items()}
+        self.selector.precompute_tool_embeddings(tool_descriptions)
+
     def process_query(self, query: str, stream: bool = False):
         """Process a query - automatically selects tool and extracts arguments"""
 
-        # Step 1: Select tool using embeddings
-        tool_descriptions = {name: tool["description"] for name, tool in self.tools.items()}
-        selected_tool = self.selector.select_tool(query, tool_descriptions)
+        # Step 1: Select tool using precomputed embeddings (fast!)
+        selected_tool = self.selector.select_tool(query)
 
         if not selected_tool:
             # No tool needed - just conversational response

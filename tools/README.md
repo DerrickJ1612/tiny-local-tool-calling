@@ -50,6 +50,21 @@ python find_optimal_config.py
 - Identifies perfect configurations (100% accuracy)
 - Provides copy-paste ready configuration code
 
+### ⚡ benchmark_precompute.py
+Benchmark precomputed vs on-the-fly tool embeddings.
+
+**Usage:**
+```bash
+cd tools
+python benchmark_precompute.py
+```
+
+**What it does:**
+- Compares performance of precomputed tool embeddings vs on-the-fly computation
+- Runs 50 test queries with both approaches
+- Reports speedup and time saved per query
+- Calculates break-even point for precomputation overhead
+
 ## Running from Root Directory
 
 If you want to run these from the project root:

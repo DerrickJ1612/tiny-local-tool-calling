@@ -44,6 +44,11 @@ class EmbeddingToolSelector:
         self.probability_threshold = probability_threshold
         self.debug = debug
 
+        # Cache for precomputed tool embeddings
+        self._tool_embedding_matrix: Optional[np.ndarray] = None
+        self._tool_names: Optional[List[str]] = None
+        self._tool_descriptions: Optional[Dict[str, str]] = None
+
     def encode(self, text: str) -> np.ndarray:
         """
         Convert text into a vector embedding.
@@ -82,21 +87,67 @@ class EmbeddingToolSelector:
 
         return float(similarity)
 
+    def precompute_tool_embeddings(self, tool_descriptions: Dict[str, str]) -> None:
+        """
+        Precompute and cache tool embeddings for fast inference.
+
+        This method:
+        1. Computes embeddings for all tool descriptions
+        2. Stacks them into a matrix for vectorized operations
+        3. Caches tool names and descriptions for mapping
+
+        Args:
+            tool_descriptions: Dictionary mapping tool names to their descriptions
+        """
+        if not tool_descriptions:
+            self._tool_embedding_matrix = None
+            self._tool_names = None
+            self._tool_descriptions = None
+            return
+
+        # Store tool names in consistent order
+        self._tool_names = list(tool_descriptions.keys())
+        self._tool_descriptions = tool_descriptions.copy()
+
+        # Compute embeddings for all tools
+        descriptions = [tool_descriptions[name] for name in self._tool_names]
+        embeddings = self.embedding_model.encode(descriptions)
+
+        # Stack into matrix: shape (num_tools, embedding_dim)
+        self._tool_embedding_matrix = np.array(embeddings)
+
+        # Normalize rows for efficient cosine similarity
+        norms = np.linalg.norm(self._tool_embedding_matrix, axis=1, keepdims=True)
+        self._tool_embedding_matrix = self._tool_embedding_matrix / norms
+
+        if self.debug:
+            print(f".... Precomputed embeddings for {len(self._tool_names)} tools")
+            print(f".... Embedding matrix shape: {self._tool_embedding_matrix.shape}")
+
     def select_tool(
         self,
         query: str,
-        tool_descriptions: Dict[str, str]
+        tool_descriptions: Dict[str, str] = None
     ) -> Optional[str]:
         """
         Select the most appropriate tool based on semantic similarity.
 
+        Uses precomputed embeddings if available (via precompute_tool_embeddings),
+        otherwise computes embeddings on-the-fly.
+
         Args:
             query: User's query or request
-            tool_descriptions: Dictionary mapping tool names to their descriptions
+            tool_descriptions: Dictionary mapping tool names to their descriptions.
+                              Optional if precomputed embeddings are available.
 
         Returns:
             Name of the selected tool, or None if no tool exceeds the threshold
         """
+        # Use precomputed embeddings if available
+        if self._tool_embedding_matrix is not None:
+            return self._select_tool_fast(query)
+
+        # Fall back to on-the-fly computation
         if not tool_descriptions:
             return None
 
@@ -117,6 +168,47 @@ class EmbeddingToolSelector:
             if score > best_score:
                 best_score = score
                 best_tool = tool_name
+
+        # Only return a tool if it exceeds the threshold
+        if best_score > self.similarity_threshold:
+            if self.debug:
+                print(f"\n.... Selected: {best_tool} (score: {best_score:.4f})")
+            return best_tool
+
+        if self.debug:
+            print(f"\n.... No tool selected (best score: {best_score:.4f} < threshold: {self.similarity_threshold})")
+
+        return None
+
+    def _select_tool_fast(self, query: str) -> Optional[str]:
+        """
+        Fast tool selection using precomputed embedding matrix.
+
+        Uses vectorized dot product for efficiency:
+        scores = query_embedding @ tool_embeddings.T
+
+        Args:
+            query: User's query or request
+
+        Returns:
+            Name of the selected tool, or None if no tool exceeds the threshold
+        """
+        # Encode and normalize query
+        query_embed = self.encode(query)
+        query_embed = query_embed / np.linalg.norm(query_embed)
+
+        # Vectorized cosine similarity: (1, D) @ (N, D).T = (1, N)
+        scores = np.dot(query_embed, self._tool_embedding_matrix.T)
+
+        # Find best match
+        best_idx = np.argmax(scores)
+        best_score = scores[best_idx]
+        best_tool = self._tool_names[best_idx]
+
+        if self.debug:
+            # Show all scores
+            for name, score in zip(self._tool_names, scores):
+                print(f"Tool: {name:<30} | Score: {score:.4f}")
 
         # Only return a tool if it exceeds the threshold
         if best_score > self.similarity_threshold:
@@ -152,18 +244,36 @@ class EmbeddingToolSelector:
     def select_tool_with_scores(
         self,
         query: str,
-        tool_descriptions: Dict[str, str]
+        tool_descriptions: Dict[str, str] = None
     ) -> Dict[str, float]:
         """
         Get similarity scores for all tools (useful for analysis).
 
+        Uses precomputed embeddings if available for faster computation.
+
         Args:
             query: User's query or request
-            tool_descriptions: Dictionary mapping tool names to their descriptions
+            tool_descriptions: Dictionary mapping tool names to their descriptions.
+                              Optional if precomputed embeddings are available.
 
         Returns:
             Dictionary mapping tool names to their similarity scores
         """
+        # Use precomputed embeddings if available
+        if self._tool_embedding_matrix is not None:
+            query_embed = self.encode(query)
+            query_embed = query_embed / np.linalg.norm(query_embed)
+
+            # Vectorized computation
+            scores_array = np.dot(query_embed, self._tool_embedding_matrix.T)
+
+            # Map back to dictionary
+            return {name: float(score) for name, score in zip(self._tool_names, scores_array)}
+
+        # Fall back to on-the-fly computation
+        if not tool_descriptions:
+            return {}
+
         scores = {}
         query_embed = self.encode(query)
 
