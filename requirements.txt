@@ -1,0 +1,24 @@
+# Core dependencies for embedding-based tool calling
+sentence-transformers>=2.2.0
+numpy>=1.24.0
+ollama>=0.1.0
+
+# Optional: For FastAPI server (openai_api_adapter.py)
+fastapi>=0.104.0
+uvicorn>=0.24.0
+pydantic>=2.0.0
+
+# Optional: For Jupyter notebook walkthrough
+notebook>=7.0.0
+jupyter>=1.0.0
+matplotlib>=3.7.0
+seaborn>=0.12.0
+pandas>=2.0.0
+
+# Optional: For ONNX Runtime (original implementation)
+# onnxruntime>=1.16.0
+
+# Development dependencies (optional)
+# pytest>=7.4.0
+# black>=23.0.0
+# flake8>=6.0.0
